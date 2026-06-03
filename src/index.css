@@ -1,0 +1,109 @@
+@import "tailwindcss";
+@import "react-toastify/dist/ReactToastify.css";
+@source not "../src-tauri";
+
+/* ── Tailwind v4 Design Tokens ── */
+/* Maps CSS custom properties to Tailwind utility classes.
+   Pattern adapted from RapidRAW's styles.css @theme block. */
+@theme {
+  --color-bg-primary: var(--app-bg-primary);
+  --color-bg-secondary: var(--app-bg-secondary);
+  --color-surface: var(--app-surface);
+  --color-text-primary: var(--app-text-primary);
+  --color-text-secondary: var(--app-text-secondary);
+  --color-accent: var(--app-accent);
+  --color-hover-color: var(--app-hover-color);
+  --color-border-color: var(--app-border-color);
+  --color-button-text: var(--app-button-text);
+
+  --font-family: "Poppins", system-ui, sans-serif;
+
+  --radius-md: 8px;
+  --radius-lg: 14px;
+}
+
+/* ── Default fallback values (before theme is applied at runtime) ── */
+:root {
+  --app-bg-primary: rgb(20, 20, 22);
+  --app-bg-secondary: rgb(28, 28, 30);
+  --app-surface: rgb(35, 35, 38);
+  --app-text-primary: rgb(232, 234, 237);
+  --app-text-secondary: rgb(140, 140, 150);
+  --app-accent: rgb(99, 130, 235);
+  --app-hover-color: rgb(120, 150, 245);
+  --app-border-color: rgb(50, 50, 55);
+  --app-button-text: rgb(255, 255, 255);
+
+  /* Lens-specific semantic colors */
+  --color-pick: #4caf50;
+  --color-reject: #f44336;
+  --color-unflagged: #888888;
+  --color-rating: #ffc107;
+}
+
+/* ── Base layer ── */
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+
+  :where(button, [role="button"]):not([disabled]) {
+    cursor: pointer;
+  }
+
+  html {
+    background-color: transparent;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    background-color: var(--app-bg-primary);
+    color: var(--app-text-primary);
+    font-family: var(--font-family);
+  }
+
+  *:focus {
+    outline: none !important;
+  }
+
+  /* Smooth color transitions for theme switching */
+  .enable-color-transitions *,
+  .enable-color-transitions *::before,
+  .enable-color-transitions *::after {
+    transition-property: color, background-color, border-color, fill, stroke;
+    transition-duration: 0.4s;
+    transition-timing-function: ease-in-out;
+  }
+
+  /* Scrollbar styling */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--app-text-secondary);
+    border-radius: 8px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--app-hover-color);
+  }
+}
+
+/* ── Utility classes ── */
+@utility text-shadow-shiny {
+  text-shadow: 0 0 18px rgba(255, 255, 255, 0.35);
+}
