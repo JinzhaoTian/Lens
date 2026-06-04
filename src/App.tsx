@@ -15,8 +15,10 @@ import LoupeView from "./components/views/LoupeView";
 import FilterBar from "./components/views/FilterBar";
 import BottomBar from "./components/panel/BottomBar";
 import WelcomeScreen from "./components/views/WelcomeScreen";
+import SettingsPanel from "./components/panel/SettingsPanel";
+import CopyPasteSettingsModal from "./components/modals/CopyPasteSettingsModal";
 import DeleteConfirmModal from "./components/modals/DeleteConfirmModal";
-import { Folder, Home } from "lucide-react";
+import { Folder, Home, Settings } from "lucide-react";
 import { ToastContainer, Slide } from "react-toastify";
 
 function App() {
@@ -98,6 +100,12 @@ function App() {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
 
       const key = e.key.toUpperCase();
+
+      if ((e.ctrlKey || e.metaKey) && key === ",") {
+        e.preventDefault();
+        useUIStore.getState().openSettings();
+        return;
+      }
 
       if ((e.ctrlKey || e.metaKey) && key === "O") {
         e.preventDefault();
@@ -202,6 +210,13 @@ function App() {
                     >
                       <Home size={16} className="text-text-secondary" />
                     </button>
+                    <button
+                      className="h-9 w-9 rounded-md bg-surface flex items-center justify-center hover:bg-white/10 transition-colors"
+                      onClick={() => useUIStore.getState().openSettings()}
+                      title="Settings (Ctrl+,)"
+                    >
+                      <Settings size={16} className="text-text-secondary" />
+                    </button>
                   </div>
                 </header>
 
@@ -224,6 +239,8 @@ function App() {
       )}
 
       <DeleteConfirmModal />
+      <SettingsPanel />
+      <CopyPasteSettingsModal />
       <ToastContainer
         position="bottom-right"
         autoClose={5000}

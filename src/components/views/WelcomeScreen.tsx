@@ -2,6 +2,7 @@ import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Folder, RefreshCw, Settings } from "lucide-react";
+import { useUIStore } from "../../store/useUIStore";
 import { useLibraryStore } from "../../store/useLibraryStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
 import { Invokes } from "../../utils/invokes";
@@ -129,6 +130,7 @@ export default function WelcomeScreen({ onFolderOpened }: WelcomeScreenProps) {
                   {isOpening ? "Opening..." : hasLastSession ? "Change Folder" : "Open Folder"}
                 </button>
                 <button
+                  onClick={() => useUIStore.getState().openSettings()}
                   className="px-3 h-11 rounded-md bg-surface text-text-primary hover:bg-white/10 transition-colors shadow-md flex items-center justify-center"
                   title="Settings"
                 >
