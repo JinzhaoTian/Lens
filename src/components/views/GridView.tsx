@@ -21,16 +21,6 @@ function useFilteredList(): FileEntry[] {
   return useMemo(() => {
     let filtered = [...imageList];
 
-    // Filter by pick status
-    if (filterCriteria.pickStatus !== "all") {
-      const pickMap: Record<string, number> = { picked: 1, rejected: 2, unflagged: 0 };
-      const target = pickMap[filterCriteria.pickStatus];
-      filtered = filtered.filter((f) => (f.pickStatus ?? 0) === target);
-    }
-    // Filter by rating
-    if (filterCriteria.ratingMin > 0) {
-      filtered = filtered.filter((f) => (f.rating ?? 0) >= filterCriteria.ratingMin);
-    }
     // Filter by file type
     if (filterCriteria.fileType !== "all") {
       filtered = filtered.filter((f) => f.fileType === filterCriteria.fileType);
@@ -64,14 +54,6 @@ function useFilteredList(): FileEntry[] {
         case "modified_time":
           va = a.modifiedTime;
           vb = b.modifiedTime;
-          break;
-        case "rating":
-          va = a.rating ?? 0;
-          vb = b.rating ?? 0;
-          break;
-        case "pick_status":
-          va = a.pickStatus ?? 0;
-          vb = b.pickStatus ?? 0;
           break;
         default:
           va = a.captureTime ?? a.modifiedTime;

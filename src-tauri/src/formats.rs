@@ -25,6 +25,7 @@ pub const TIFF_EXTENSIONS: &[&str] = &["tif", "tiff"];
 pub const SIDECAR_EXTENSIONS: &[&str] = &["xmp", "xml"];
 
 /// Check if a path is a supported RAW file
+#[allow(dead_code)]
 pub fn is_raw_file(path: &Path) -> bool {
     match path.extension().and_then(|e| e.to_str()) {
         Some(ext) => RAW_EXTENSIONS.contains(&ext.to_lowercase().as_str()),
@@ -33,6 +34,7 @@ pub fn is_raw_file(path: &Path) -> bool {
 }
 
 /// Check if a path is a supported JPEG file
+#[allow(dead_code)]
 pub fn is_jpeg_file(path: &Path) -> bool {
     match path.extension().and_then(|e| e.to_str()) {
         Some(ext) => JPEG_EXTENSIONS.contains(&ext.to_lowercase().as_str()),

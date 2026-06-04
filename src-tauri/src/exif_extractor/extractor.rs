@@ -3,12 +3,12 @@
 #![allow(dead_code)]
 
 use std::path::Path;
-use crate::models::file_entry::NewFileEntry;
+use crate::models::file_entry::FileEntry;
 
-/// Extract EXIF metadata from an image file and populate a NewFileEntry.
+/// Extract EXIF metadata from an image file and populate a FileEntry.
 /// For MVP, this extracts dimensions using the `image` crate.
 /// Full EXIF extraction via rawler will be added in a future iteration.
-pub fn extract_exif(file_entry: &mut NewFileEntry) -> Result<(), String> {
+pub fn extract_exif(file_entry: &mut FileEntry) -> Result<(), String> {
     let path = Path::new(&file_entry.path);
 
     // Extract dimensions using the image crate (works for most formats)

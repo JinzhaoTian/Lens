@@ -5,21 +5,17 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter};
 use walkdir::WalkDir;
 
-use crate::db::connection::{with_db, DbPool};
-use crate::db::repositories::file_repo::FileRepository;
-use crate::exif_extractor::extractor;
 use crate::formats;
-use crate::models::file_entry::NewFileEntry;
+use crate::models::file_entry::FileEntry;
 
 /// Scan a directory recursively and index all supported image files.
 /// Emits `scan-progress` events as it goes.
-/// Returns the total number of files indexed.
+/// Returns the scanned file entries (no database write).
 pub fn scan_directory(
     root_path: &str,
-    pool: &DbPool,
     cancellation_token: &Arc<AtomicBool>,
     app_handle: &AppHandle,
-) -> Result<usize, String> {
+) -> Result<Vec<FileEntry>, String> {
     let root = Path::new(root_path);
     if !root.exists() {
         return Err(format!("Directory does not exist: {}", root_path));
@@ -28,7 +24,7 @@ pub fn scan_directory(
     // Count total files first for progress reporting
     let total_files = count_image_files(root);
     let mut processed = 0usize;
-    let mut indexed = 0usize;
+    let mut entries = Vec::with_capacity(total_files);
 
     let _ = app_handle.emit(
         "scan-progress",
@@ -44,7 +40,6 @@ pub fn scan_directory(
         .into_iter()
         .filter_map(|e| e.ok())
     {
-        // Check cancellation
         if cancellation_token.load(Ordering::SeqCst) {
             log::info!("Scan cancelled after processing {} files", processed);
             break;
@@ -62,17 +57,8 @@ pub fn scan_directory(
             continue;
         }
 
-        // Build NewFileEntry from filesystem info + EXIF metadata
-        let mut file_entry = build_file_entry_from_path(path)?;
-        extractor::extract_exif(&mut file_entry).ok();
-
-        // Insert/update in database
-        with_db(pool, |conn| {
-            FileRepository::upsert(conn, &file_entry)?;
-            Ok(())
-        })?;
-
-        indexed += 1;
+        let file_entry = build_file_entry_from_path(path)?;
+        entries.push(file_entry);
         processed += 1;
 
         // Emit progress periodically (every 50 files)
@@ -99,23 +85,21 @@ pub fn scan_directory(
     );
 
     log::info!(
-        "Scan complete: {} files processed, {} indexed in {}",
+        "Scan complete: {} files scanned in {}",
         processed,
-        indexed,
         root_path
     );
 
-    Ok(indexed)
+    Ok(entries)
 }
 
 /// Normalize a path to use forward slashes (cross-platform compatibility).
-/// Windows paths use `\` but we store everything with `/` for SQL LIKE compatibility.
-fn normalize_path(path: &str) -> String {
+pub fn normalize_path(path: &str) -> String {
     path.replace('\\', "/")
 }
 
-/// Build a NewFileEntry from filesystem path metadata only (no EXIF extraction yet).
-fn build_file_entry_from_path(path: &Path) -> Result<NewFileEntry, String> {
+/// Build a FileEntry from filesystem path metadata (no EXIF extraction).
+fn build_file_entry_from_path(path: &Path) -> Result<FileEntry, String> {
     let metadata = path
         .metadata()
         .map_err(|e| format!("Cannot read metadata for {:?}: {}", path, e))?;
@@ -142,7 +126,7 @@ fn build_file_entry_from_path(path: &Path) -> Result<NewFileEntry, String> {
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0);
 
-    Ok(NewFileEntry {
+    Ok(FileEntry {
         path: normalize_path(&path.to_string_lossy()),
         filename,
         extension,
@@ -173,12 +157,11 @@ fn build_file_entry_from_path(path: &Path) -> Result<NewFileEntry, String> {
         software: None,
         raw_pair_path: None,
         pair_type: None,
-        thumbnail_hash: None,
     })
 }
 
 /// Count image files in a directory tree (for progress reporting).
-fn count_image_files(root: &Path) -> usize {
+pub fn count_image_files(root: &Path) -> usize {
     WalkDir::new(root)
         .follow_links(false)
         .into_iter()

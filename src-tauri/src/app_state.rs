@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
-use crate::db::connection::DbPool;
+use crate::state::folder_state::FolderState;
 use lru::LruCache;
 
 pub use crate::file_watcher::watcher::WatcherEvent;
@@ -11,8 +11,8 @@ pub use crate::file_watcher::watcher::WatcherEvent;
 /// Pattern adapted from RapidRAW's `app_state.rs`.
 #[allow(dead_code)]
 pub struct AppState {
-    /// SQLite database connection pool
-    pub db_pool: Mutex<Option<DbPool>>,
+    /// In-memory state for the currently open folder.
+    pub folder_state: Mutex<FolderState>,
 
     /// Thumbnail pipeline state
     pub thumbnail_manager: Arc<ThumbnailManager>,
@@ -43,7 +43,7 @@ pub struct AppState {
 impl AppState {
     pub fn new() -> Self {
         Self {
-            db_pool: Mutex::new(None),
+            folder_state: Mutex::new(FolderState::new()),
             thumbnail_manager: Arc::new(ThumbnailManager::new()),
             thumbnail_cancellation_token: Arc::new(AtomicBool::new(false)),
             thumbnail_memory_cache: Mutex::new(LruCache::new(

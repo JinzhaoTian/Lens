@@ -1,6 +1,4 @@
 /// Centralized Tauri command name constants.
-/// Pattern adapted from RapidRAW's AppProperties.tsx Invokes enum.
-/// Prevents typos and enables IDE autocomplete for command names.
 export const Invokes = {
   // System
   FrontendReady: "frontend_ready",
@@ -18,21 +16,13 @@ export const Invokes = {
   ScanFolder: "scan_folder",
 
   // File operations
-  SetPickStatus: "set_pick_status",
-  SetRating: "set_rating",
-  SetColorLabel: "set_color_label",
+  RenameFile: "rename_file",
   DeleteFiles: "delete_files",
 
   // Thumbnails
   GetThumbnail: "get_thumbnail",
   PreloadThumbnails: "preload_thumbnails",
   CancelThumbnailGeneration: "cancel_thumbnail_generation",
-
-  // Search & Smart Collections
-  Search: "search",
-  GetSmartCollections: "get_smart_collections",
-  SaveSmartCollection: "save_smart_collection",
-  GetAllKeywords: "get_all_keywords",
 } as const;
 
 export type InvokeName = (typeof Invokes)[keyof typeof Invokes];

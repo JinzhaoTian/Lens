@@ -1,9 +1,8 @@
 import { create } from "zustand";
 
-// ---- Types (mirrors Rust FileEntry and FileMetadata) ----
+// ---- Types (mirrors Rust FileEntry) ----
 
 export interface FileEntry {
-  id: number;
   path: string;
   filename: string;
   extension: string;
@@ -34,11 +33,6 @@ export interface FileEntry {
   software: string | null;
   rawPairPath: string | null;
   pairType: string | null;
-  thumbnailHash: string | null;
-  indexedAt: number;
-  pickStatus: number | null;
-  rating: number | null;
-  colorLabel: number | null;
 }
 
 export interface FolderNode {
@@ -52,13 +46,11 @@ export interface FolderNode {
 }
 
 export interface SortCriteria {
-  key: "capture_time" | "filename" | "file_size" | "modified_time" | "rating" | "pick_status";
+  key: "capture_time" | "filename" | "file_size" | "modified_time";
   order: "asc" | "desc";
 }
 
 export interface FilterCriteria {
-  pickStatus: "all" | "picked" | "rejected" | "unflagged";
-  ratingMin: number;
   fileType: "all" | "raw" | "jpeg";
   searchQuery: string;
 }
@@ -127,8 +119,6 @@ interface LibraryState {
 
 const DEFAULT_SORT: SortCriteria = { key: "capture_time", order: "desc" };
 const DEFAULT_FILTER: FilterCriteria = {
-  pickStatus: "all",
-  ratingMin: 0,
   fileType: "all",
   searchQuery: "",
 };
@@ -220,24 +210,12 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     const { imageList, filterCriteria, sortCriteria } = get();
     let filtered = [...imageList];
 
-    // Filter by pick status
-    if (filterCriteria.pickStatus !== "all") {
-      const pickMap: Record<string, number> = { picked: 1, rejected: 2, unflagged: 0 };
-      const target = pickMap[filterCriteria.pickStatus];
-      filtered = filtered.filter((f) => (f.pickStatus ?? 0) === target);
-    }
-
-    // Filter by rating
-    if (filterCriteria.ratingMin > 0) {
-      filtered = filtered.filter((f) => (f.rating ?? 0) >= filterCriteria.ratingMin);
-    }
-
     // Filter by file type
     if (filterCriteria.fileType !== "all") {
       filtered = filtered.filter((f) => f.fileType === filterCriteria.fileType);
     }
 
-    // Search query (client-side filter for already loaded results)
+    // Search query (client-side filter)
     if (filterCriteria.searchQuery) {
       const q = filterCriteria.searchQuery.toLowerCase();
       filtered = filtered.filter(
@@ -267,14 +245,6 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
         case "modified_time":
           va = a.modifiedTime;
           vb = b.modifiedTime;
-          break;
-        case "rating":
-          va = a.rating ?? 0;
-          vb = b.rating ?? 0;
-          break;
-        case "pick_status":
-          va = a.pickStatus ?? 0;
-          vb = b.pickStatus ?? 0;
           break;
         default:
           va = a.captureTime ?? a.modifiedTime;

@@ -1,48 +1,6 @@
-import { Star, Copy, ClipboardPaste, FileInput, Check } from "lucide-react";
+import { Copy, ClipboardPaste, FileInput, Check } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import clsx from "clsx";
-import { invoke } from "@tauri-apps/api/core";
 import { useLibraryStore } from "../../store/useLibraryStore";
-import { useSettingsStore } from "../../store/useSettingsStore";
-import { Invokes } from "../../utils/invokes";
-
-// ── Star rating ────────────────────────────────────────────────────────────
-
-function StarRating({
-  rating,
-  onRate,
-  disabled,
-}: {
-  rating: number;
-  onRate: (r: number) => void;
-  disabled: boolean;
-}) {
-  return (
-    <div className={clsx("flex items-center gap-1", disabled && "cursor-not-allowed")}>
-      {[1, 2, 3, 4, 5].map((star) => (
-        <button
-          key={star}
-          disabled={disabled}
-          className="disabled:cursor-not-allowed"
-          onClick={() => !disabled && onRate(star === rating ? 0 : star)}
-          title={disabled ? "Select a photo to rate" : `Rate ${star} star${star > 1 ? "s" : ""}`}
-        >
-          <Star
-            size={18}
-            className={clsx(
-              "transition-colors duration-150",
-              disabled
-                ? "text-text-secondary opacity-40"
-                : star <= rating
-                  ? "fill-accent text-accent"
-                  : "text-text-secondary hover:text-accent",
-            )}
-          />
-        </button>
-      ))}
-    </div>
-  );
-}
 
 // ── Icon button with animated check state ─────────────────────────────────
 
@@ -100,46 +58,17 @@ function AnimatedIconButton({
 // ── BottomBar ──────────────────────────────────────────────────────────────
 
 export default function BottomBar() {
-  const { selectedPaths, activePath, imageList } = useLibraryStore();
-  const appSettings = useSettingsStore((s) => s.appSettings);
+  const { selectedPaths, imageList } = useLibraryStore();
 
   const numSelected = selectedPaths.size;
   const totalImages = imageList.length;
   const isNoneSelected = numSelected === 0;
   const isSingleSelected = numSelected === 1;
 
-  // Rating from the active image
-  const activeEntry = imageList.find((f) => f.path === activePath);
-  const rating = activeEntry?.rating ?? 0;
-
-  const handleRate = async (r: number) => {
-    if (isNoneSelected || !activePath) return;
-    await invoke(Invokes.SetRating, {
-      paths: [activePath],
-      rating: r,
-    }).catch(console.error);
-    // Optimistic update via re-fetching current folder
-    const currentFolder = useLibraryStore.getState().currentFolderPath;
-    if (currentFolder) {
-      const images = await invoke(Invokes.OpenFolder, {
-        path: currentFolder,
-        sortBy: appSettings.defaultSortBy || "capture_time",
-        sortOrder: appSettings.defaultSortOrder || "desc",
-      }).catch(() => null);
-      if (images && Array.isArray(images)) {
-        useLibraryStore.getState().setImageList(images as never);
-      }
-    }
-  };
-
   return (
     <div className="shrink-0 bg-bg-secondary rounded-lg h-10 flex items-center justify-between px-3">
-      {/* Left: rating + copy/paste */}
+      {/* Left: copy/paste */}
       <div className="flex items-center gap-3">
-        <StarRating rating={rating} onRate={handleRate} disabled={isNoneSelected} />
-
-        <div className="h-5 w-px bg-surface" />
-
         <div className="flex items-center gap-1">
           <AnimatedIconButton
             icon={<Copy size={18} />}

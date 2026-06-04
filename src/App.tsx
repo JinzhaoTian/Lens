@@ -125,14 +125,6 @@ function App() {
             useLoupeStore.getState().openImage(idx >= 0 ? idx : 0, imageList);
           }
           break;
-        case "P":
-          if (selectedPaths.size > 0)
-            await invoke(Invokes.SetPickStatus, { paths: Array.from(selectedPaths), status: 1 });
-          break;
-        case "X":
-          if (selectedPaths.size > 0)
-            await invoke(Invokes.SetPickStatus, { paths: Array.from(selectedPaths), status: 2 });
-          break;
         case "DELETE":
           if (selectedPaths.size > 0)
             useUIStore.getState().openDeleteConfirm(Array.from(selectedPaths));

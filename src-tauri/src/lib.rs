@@ -1,18 +1,17 @@
 //! Lens - High-performance local photo management application.
-//! Tauri v2 backend with SQLite, file scanning, thumbnail generation, and file watching.
+//! Tauri v2 backend with in-memory file catalog, file scanning, thumbnail generation, and file watching.
 
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 mod app_settings;
 mod app_state;
-mod db;
 mod exif_extractor;
 mod file_scanner;
 mod file_watcher;
 mod formats;
 mod models;
-mod query_engine;
+mod state;
 mod thumbnail;
 
 use std::sync::atomic::Ordering;
@@ -23,11 +22,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use app_settings::AppSettings;
 use app_state::{AppState, ThumbnailManager};
 use file_watcher::watcher::WatcherEvent;
-use db::connection::{create_pool, with_db, DbPool};
-use db::repositories::file_repo::FileRepository;
-use db::schema;
 use models::file_entry::FileEntry;
-use models::file_metadata::FileMetadata;
 use models::folder_node::FolderNode;
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -35,7 +30,6 @@ use models::folder_node::FolderNode;
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 /// Called by the frontend when it has finished loading.
-/// Triggers backend initialization that depends on the frontend being ready.
 #[tauri::command]
 fn frontend_ready(app_handle: AppHandle) -> Result<(), String> {
     let state = app_handle.state::<AppState>();
@@ -85,49 +79,116 @@ fn get_supported_file_types() -> Vec<String> {
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 /// Get the folder tree starting from a root path.
-/// If root_path is None, returns all system drives/root directories.
 #[tauri::command]
 fn get_folder_tree(
     _app_handle: AppHandle,
     root_path: Option<String>,
 ) -> Result<Vec<FolderNode>, String> {
     if let Some(path) = root_path.clone() {
-        // Return subdirectories of the given path
         let children = scan_subdirectories(&path)?;
         Ok(children)
     } else {
-        // Return root-level: either all drives (Windows) or root directory
         get_root_directories()
     }
 }
 
 /// Open a folder and return the list of image files in it.
+/// Reads from in-memory folder state (filled by scan_folder).
 #[tauri::command]
 fn open_folder(
     app_handle: AppHandle,
     path: String,
     sort_by: Option<String>,
     sort_order: Option<String>,
-    filter_pick: Option<i32>,
-    filter_rating_min: Option<i32>,
     filter_file_type: Option<String>,
     search_query: Option<String>,
 ) -> Result<Vec<FileEntry>, String> {
     let state = app_handle.state::<AppState>();
-    let pool = get_pool(&state)?;
+    let folder_state = state
+        .folder_state
+        .lock()
+        .map_err(|e| format!("Lock error: {}", e))?;
 
-    with_db(&pool, |conn| {
-        FileRepository::list_in_folder(
-            conn,
-            &path,
-            &sort_by.unwrap_or_else(|| "capture_time".to_string()),
-            &sort_order.unwrap_or_else(|| "desc".to_string()),
-            filter_pick,
-            filter_rating_min,
-            filter_file_type.as_deref(),
-            search_query.as_deref(),
-        )
-    })
+    let normalize = |p: &str| p.replace('\\', "/").trim_end_matches('/').to_string();
+    let requested = normalize(&path);
+    let current = folder_state
+        .folder_path
+        .as_ref()
+        .map(|p| normalize(p))
+        .unwrap_or_default();
+
+    if requested != current {
+        // Folder not scanned yet — return empty (frontend should call scan_folder first)
+        return Ok(vec![]);
+    }
+
+    let entries: Vec<FileEntry> = folder_state.entries.clone();
+    drop(folder_state);
+
+    // Filter
+    let filtered: Vec<FileEntry> = entries
+        .into_iter()
+        .filter(|e| {
+            // File type filter
+            if let Some(ref ft) = filter_file_type {
+                if ft != "all" && &e.file_type != ft {
+                    return false;
+                }
+            }
+            // Search query (client-side)
+            if let Some(ref q) = search_query {
+                let q = q.to_lowercase();
+                if !q.is_empty() {
+                    let in_filename = e.filename.to_lowercase().contains(&q);
+                    let in_camera = e
+                        .camera_model
+                        .as_ref()
+                        .map(|c| c.to_lowercase().contains(&q))
+                        .unwrap_or(false);
+                    let in_lens = e
+                        .lens_model
+                        .as_ref()
+                        .map(|l| l.to_lowercase().contains(&q))
+                        .unwrap_or(false);
+                    if !in_filename && !in_camera && !in_lens {
+                        return false;
+                    }
+                }
+            }
+            true
+        })
+        .collect();
+
+    // Sort
+    let sort_key = sort_by.unwrap_or_else(|| "capture_time".to_string());
+    let ascending = sort_order.as_deref() == Some("asc");
+
+    let mut sorted = filtered;
+    sorted.sort_by(|a, b| {
+        let cmp = match sort_key.as_str() {
+            "filename" => a.filename.to_lowercase().cmp(&b.filename.to_lowercase()),
+            "file_size" => a.file_size.cmp(&b.file_size),
+            "modified_time" => a.modified_time.cmp(&b.modified_time),
+            _ => {
+                // Default: capture_time (fallback to modified_time)
+                let a_time = a.capture_time.as_deref().unwrap_or("");
+                let b_time = b.capture_time.as_deref().unwrap_or("");
+                let time_cmp = a_time.cmp(b_time);
+                if time_cmp == std::cmp::Ordering::Equal {
+                    a.modified_time.cmp(&b.modified_time)
+                } else {
+                    time_cmp
+                }
+            }
+        };
+        if ascending {
+            cmp
+        } else {
+            cmp.reverse()
+        }
+    });
+
+    Ok(sorted)
 }
 
 /// Create a new folder on the filesystem.
@@ -143,9 +204,7 @@ fn create_folder(parent_path: String, name: String) -> Result<String, String> {
 #[tauri::command]
 fn rename_folder(path: String, new_name: String) -> Result<String, String> {
     let old = std::path::Path::new(&path);
-    let parent = old
-        .parent()
-        .ok_or("Cannot rename root directory")?;
+    let parent = old.parent().ok_or("Cannot rename root directory")?;
     let new_path = parent.join(&new_name);
     std::fs::rename(&old, &new_path)
         .map_err(|e| format!("Failed to rename folder: {}", e))?;
@@ -155,7 +214,6 @@ fn rename_folder(path: String, new_name: String) -> Result<String, String> {
 /// Move a folder to a new location.
 #[tauri::command]
 fn move_folder(src_path: String, dest_path: String) -> Result<(), String> {
-    // For now, simple rename (same volume). Cross-volume move requires copy+delete.
     std::fs::rename(&src_path, &dest_path)
         .map_err(|e| format!("Failed to move folder: {}", e))?;
     Ok(())
@@ -172,78 +230,41 @@ fn delete_folder(path: String) -> Result<(), String> {
 // Tauri Commands: File Operations
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-/// Set pick status for one or more files. P=1, X=2, U=0.
+/// Rename a single file on the filesystem and update in-memory state.
 #[tauri::command]
-fn set_pick_status(
+fn rename_file(
     app_handle: AppHandle,
-    paths: Vec<String>,
-    status: i32,
-) -> Result<(), String> {
+    old_path: String,
+    new_name: String,
+) -> Result<String, String> {
+    let old = std::path::Path::new(&old_path);
+    let parent = old.parent().ok_or("Cannot rename root file")?;
+    let new_path = parent.join(&new_name);
+    let new_path_str = new_path.to_string_lossy().to_string();
+
+    std::fs::rename(&old_path, &new_path_str)
+        .map_err(|e| format!("Failed to rename file: {}", e))?;
+
+    // Update in-memory state
     let state = app_handle.state::<AppState>();
-    let pool = get_pool(&state)?;
+    if let Ok(mut folder_state) = state.folder_state.lock() {
+        let ext = new_path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_lowercase();
+        let normalized_new = new_path_str.replace('\\', "/");
+        let normalized_old = old_path.replace('\\', "/");
 
-    with_db(&pool, |conn| {
-        // Resolve paths to file IDs
-        let mut file_ids = Vec::new();
-        for path in &paths {
-            if let Some(entry) = FileRepository::find_by_path(conn, path)? {
-                file_ids.push(entry.id);
-                // Also pair if exists
-                if let Some(ref pair_path) = entry.raw_pair_path {
-                    if let Some(pair) = FileRepository::find_by_path(conn, pair_path)? {
-                        file_ids.push(pair.id);
-                    }
-                }
-            }
-        }
-        FileRepository::set_pick_status_bulk(conn, &file_ids, status)
-    })
-}
+        folder_state.update_entry_path(&normalized_old, &normalized_new, &new_name, &ext);
+    }
 
-/// Set rating for one or more files (0-10).
-#[tauri::command]
-fn set_rating(app_handle: AppHandle, paths: Vec<String>, rating: i32) -> Result<(), String> {
-    let state = app_handle.state::<AppState>();
-    let pool = get_pool(&state)?;
-    let rating = rating.clamp(0, 10);
+    let _ = app_handle.emit(
+        "files-changed",
+        serde_json::json!({ "paths": [&old_path] }),
+    );
 
-    with_db(&pool, |conn| {
-        for path in &paths {
-            if let Some(entry) = FileRepository::find_by_path(conn, path)? {
-                let mut meta = FileRepository::get_metadata(conn, entry.id)?
-                    .unwrap_or_else(|| FileMetadata {
-                        file_id: entry.id,
-                        ..Default::default()
-                    });
-                meta.rating = rating;
-                FileRepository::upsert_metadata(conn, entry.id, &meta)?;
-            }
-        }
-        Ok(())
-    })
-}
-
-/// Set color label for one or more files (0-5).
-#[tauri::command]
-fn set_color_label(app_handle: AppHandle, paths: Vec<String>, label: i32) -> Result<(), String> {
-    let state = app_handle.state::<AppState>();
-    let pool = get_pool(&state)?;
-    let label = label.clamp(0, 5);
-
-    with_db(&pool, |conn| {
-        for path in &paths {
-            if let Some(entry) = FileRepository::find_by_path(conn, path)? {
-                let mut meta = FileRepository::get_metadata(conn, entry.id)?
-                    .unwrap_or_else(|| FileMetadata {
-                        file_id: entry.id,
-                        ..Default::default()
-                    });
-                meta.color_label = label;
-                FileRepository::upsert_metadata(conn, entry.id, &meta)?;
-            }
-        }
-        Ok(())
-    })
+    Ok(new_path_str)
 }
 
 /// Delete files by moving to the system recycle bin.
@@ -254,45 +275,44 @@ fn delete_files(
     paths: Vec<String>,
 ) -> Result<serde_json::Value, String> {
     let state = app_handle.state::<AppState>();
-    let pool = get_pool(&state)?;
-
     let mut success = 0usize;
     let mut failed = Vec::new();
 
-    with_db(&pool, |conn| {
-        // Start transaction for atomicity
-        conn.execute("BEGIN IMMEDIATE", [])
-            .map_err(|e| format!("Transaction start failed: {}", e))?;
-
-        for path in &paths {
-            // Move to recycle bin
-            match trash::delete(std::path::Path::new(path)) {
-                Ok(_) => {
-                    // Remove from database
-                    if let Err(e) = FileRepository::delete_by_paths(conn, &[path.clone()]) {
-                        failed.push(serde_json::json!({"path": path, "error": e}));
-                    } else {
-                        success += 1;
-                    }
-                }
-                Err(e) => {
-                    failed.push(serde_json::json!({"path": path, "error": e.to_string()}));
-                }
+    for path in &paths {
+        match trash::delete(std::path::Path::new(path)) {
+            Ok(_) => {
+                success += 1;
+            }
+            Err(e) => {
+                failed.push(serde_json::json!({"path": path, "error": e.to_string()}));
             }
         }
+    }
 
-        if failed.is_empty() {
-            conn.execute("COMMIT", []).map_err(|e| format!("Commit failed: {}", e))?;
-        } else {
-            // If some failed, we still commit the successful ones (files are already in trash)
-            conn.execute("COMMIT", []).map_err(|e| format!("Commit failed: {}", e))?;
+    // Remove successfully deleted files from in-memory state
+    if success > 0 {
+        let succeeded: Vec<String> = paths
+            .iter()
+            .filter(|p| !failed.iter().any(|f| f["path"].as_str() == Some(p.as_str())))
+            .cloned()
+            .collect();
+
+        if let Ok(mut folder_state) = state.folder_state.lock() {
+            folder_state.remove_by_paths(&succeeded);
         }
+    }
 
-        Ok(serde_json::json!({
-            "success": success,
-            "failed": failed
-        }))
-    })
+    if success > 0 || !failed.is_empty() {
+        let _ = app_handle.emit(
+            "files-changed",
+            serde_json::json!({ "paths": &paths }),
+        );
+    }
+
+    Ok(serde_json::json!({
+        "success": success,
+        "failed": failed
+    }))
 }
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -300,7 +320,6 @@ fn delete_files(
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 /// Get a thumbnail for a file. Returns base64-encoded WebP data.
-/// Checks: memory cache → disk cache → generates new thumbnail.
 #[tauri::command]
 fn get_thumbnail(app_handle: AppHandle, path: String) -> Result<Option<String>, String> {
     let state = app_handle.state::<AppState>();
@@ -321,17 +340,15 @@ fn get_thumbnail(app_handle: AppHandle, path: String) -> Result<Option<String>, 
         .clone()
         .ok_or("Cache dir not initialized")?;
 
-    if let Some(hash) = get_thumbnail_hash(&app_handle, &path)? {
-        let disk_path = cache_dir.join("thumbnails").join(format!("{}.webp", hash));
-        if disk_path.exists() {
-            if let Ok(data) = std::fs::read(&disk_path) {
-                let b64 = base64_data_uri(&data);
-                // Update memory cache
-                if let Ok(mut cache) = state.thumbnail_memory_cache.lock() {
-                    cache.put(path.clone(), data);
-                }
-                return Ok(Some(b64));
+    let hash = compute_thumbnail_hash(&path);
+    let disk_path = cache_dir.join("thumbnails").join(format!("{}.webp", hash));
+    if disk_path.exists() {
+        if let Ok(data) = std::fs::read(&disk_path) {
+            let b64 = base64_data_uri(&data);
+            if let Ok(mut cache) = state.thumbnail_memory_cache.lock() {
+                cache.put(path.clone(), data);
             }
+            return Ok(Some(b64));
         }
     }
 
@@ -344,12 +361,9 @@ fn get_thumbnail(app_handle: AppHandle, path: String) -> Result<Option<String>, 
 #[tauri::command]
 fn preload_thumbnails(app_handle: AppHandle, paths: Vec<String>) -> Result<(), String> {
     let state = app_handle.state::<AppState>();
-
-    // Reset token if previously cancelled
     reset_thumbnail_token(&app_handle);
 
     for path in paths {
-        // Skip if already in memory cache
         if let Ok(cache) = state.thumbnail_memory_cache.lock() {
             if cache.contains(&path) {
                 continue;
@@ -367,67 +381,20 @@ fn cancel_thumbnail_generation(app_handle: AppHandle) -> Result<(), String> {
     let state = app_handle.state::<AppState>();
     state.thumbnail_cancellation_token.store(true, Ordering::SeqCst);
 
-    // Clear the queue and progress
     if let Ok(mut queue) = state.thumbnail_manager.queue.lock() {
         queue.clear();
     }
     if let Ok(mut progress) = state.thumbnail_manager.progress.lock() {
         *progress = (0, 0);
     }
-
-    // Wake workers so they notice the cancellation
     state.thumbnail_manager.condvar.notify_all();
-
-    // NOTE: token stays true — workers check it on wakeup and exit.
-    // A new preload_thumbnails call will reset it.
     Ok(())
 }
 
-/// Reset the thumbnail cancellation token (called before new work).
+/// Reset the thumbnail cancellation token.
 fn reset_thumbnail_token(app_handle: &AppHandle) {
     let state = app_handle.state::<AppState>();
     state.thumbnail_cancellation_token.store(false, Ordering::SeqCst);
-}
-
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// Tauri Commands: Search & Smart Collections
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-/// Full-text search using FTS5.
-#[tauri::command]
-fn search(app_handle: AppHandle, query: String) -> Result<Vec<FileEntry>, String> {
-    let state = app_handle.state::<AppState>();
-    let pool = get_pool(&state)?;
-
-    with_db(&pool, |conn| {
-        let results = FileRepository::search_fts(conn, &query, 200)?;
-        Ok(results.into_iter().map(|(entry, _)| entry).collect())
-    })
-}
-
-/// Get all smart collections.
-#[tauri::command]
-fn get_smart_collections(_app_handle: AppHandle) -> Result<Vec<models::smart_collection::SmartCollection>, String> {
-    // Stub: return empty for MVP
-    Ok(vec![])
-}
-
-/// Save a smart collection.
-#[tauri::command]
-fn save_smart_collection(
-    _app_handle: AppHandle,
-    collection: models::smart_collection::SmartCollection,
-) -> Result<(), String> {
-    // Stub for MVP
-    log::info!("Save smart collection: {}", collection.name);
-    Ok(())
-}
-
-/// Get all known keywords.
-#[tauri::command]
-fn get_all_keywords(_app_handle: AppHandle) -> Result<Vec<models::keyword::Keyword>, String> {
-    // Stub: return empty for MVP
-    Ok(vec![])
 }
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -436,33 +403,43 @@ fn get_all_keywords(_app_handle: AppHandle) -> Result<Vec<models::keyword::Keywo
 
 /// Scan a folder and index all supported image files.
 /// Emits `scan-progress` events during the scan.
+/// Stores results in in-memory folder state.
 #[tauri::command]
 fn scan_folder(app_handle: AppHandle, path: String) -> Result<usize, String> {
     let state = app_handle.state::<AppState>();
-    let pool = get_pool(&state)?;
     let app_handle_clone = app_handle.clone();
 
-    // Normalize path to use forward slashes (cross-platform consistency)
     let normalized_path = path.replace('\\', "/");
     let path_clone = normalized_path.clone();
 
     // Reset cancellation token
     state.scan_cancellation_token.store(false, Ordering::SeqCst);
 
-    // Perform scan synchronously (scanner emits progress events)
-    let count = file_scanner::scanner::scan_directory(
-        &path, // scanner uses OS-native path for filesystem ops
-        &pool,
+    // Perform scan (scanner emits progress events internally)
+    let mut entries = file_scanner::scanner::scan_directory(
+        &path,
         &state.scan_cancellation_token,
         &app_handle,
     )?;
 
-    // Run pairing after scan (uses OS path for filesystem, normalizes internally for DB)
-    file_scanner::pairing::pair_raw_jpeg_in_directory(&pool, &path)?;
+    // Run pairing in memory
+    let paired = file_scanner::pairing::pair_raw_jpeg_in_memory(&mut entries);
+    log::info!("RAW+JPEG pairs formed: {}", paired);
+
+    let count = entries.len();
+
+    // Store in folder state
+    {
+        let mut folder_state = state
+            .folder_state
+            .lock()
+            .map_err(|e| format!("Lock error: {}", e))?;
+        folder_state.set_entries(path_clone.clone(), entries);
+    }
 
     // Emit completion
     let _ = app_handle_clone.emit("scan-complete", serde_json::json!({
-        "path": path_clone,
+        "path": path_clone.clone(),
         "count": count
     }));
 
@@ -478,27 +455,19 @@ fn scan_folder(app_handle: AppHandle, path: String) -> Result<usize, String> {
 // Helper Functions
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-/// Get the database pool from app state.
-fn get_pool(state: &AppState) -> Result<DbPool, String> {
-    let guard = state.db_pool.lock().map_err(|e| format!("Lock: {}", e))?;
-    guard
-        .as_ref()
-        .cloned()
-        .ok_or_else(|| "Database not initialized".to_string())
-}
-
-/// Get thumbnail hash for a file from the database.
-fn get_thumbnail_hash(app_handle: &AppHandle, path: &str) -> Result<Option<String>, String> {
-    let state = app_handle.state::<AppState>();
-    let pool = get_pool(&state)?;
-
-    with_db(&pool, |conn| {
-        if let Some(entry) = FileRepository::find_by_path(conn, path)? {
-            Ok(entry.thumbnail_hash)
-        } else {
-            Ok(None)
-        }
-    })
+/// Compute a deterministic thumbnail hash from file path + mtime.
+fn compute_thumbnail_hash(path: &str) -> String {
+    let mtime = std::fs::metadata(path)
+        .ok()
+        .and_then(|m| m.modified().ok())
+        .map(|t| {
+            t.duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs()
+        })
+        .unwrap_or(0);
+    let hash_input = format!("{}:{}:512", path, mtime);
+    blake3::hash(hash_input.as_bytes()).to_hex().to_string()
 }
 
 /// Queue a path for thumbnail generation.
@@ -509,7 +478,7 @@ fn queue_thumbnail(manager: &Arc<ThumbnailManager>, path: &str) {
     manager.condvar.notify_one();
 }
 
-/// Base64 encode bytes to a data URI string (data:image/webp;base64,...).
+/// Base64 encode bytes to a data URI string.
 fn base64_data_uri(data: &[u8]) -> String {
     use base64::Engine;
     let b64 = base64::engine::general_purpose::STANDARD.encode(data);
@@ -527,7 +496,6 @@ fn scan_subdirectories(path: &str) -> Result<Vec<FolderNode>, String> {
         let entry_path = entry.path();
 
         if entry_path.is_dir() {
-            // Skip hidden directories
             if let Some(name) = entry_path.file_name().and_then(|n| n.to_str()) {
                 if name.starts_with('.') || name.starts_with('$') {
                     continue;
@@ -538,7 +506,7 @@ fn scan_subdirectories(path: &str) -> Result<Vec<FolderNode>, String> {
                     name: name.to_string(),
                     path: entry_path.to_string_lossy().to_string(),
                     children: vec![],
-                    image_count: None, // Lazy-loaded
+                    image_count: None,
                     is_expanded: false,
                     is_pinned: false,
                     is_scanned: has_images,
@@ -547,7 +515,6 @@ fn scan_subdirectories(path: &str) -> Result<Vec<FolderNode>, String> {
         }
     }
 
-    // Sort: folders with images first, then alphabetical
     children.sort_by(|a, b| {
         b.is_scanned
             .cmp(&a.is_scanned)
@@ -576,7 +543,6 @@ fn get_root_directories() -> Result<Vec<FolderNode>, String> {
 
     #[cfg(target_os = "windows")]
     {
-        // List all available drives
         for drive_letter in b'A'..=b'Z' {
             let drive = format!("{}:\\", drive_letter as char);
             let path = std::path::Path::new(&drive);
@@ -609,7 +575,6 @@ fn get_root_directories() -> Result<Vec<FolderNode>, String> {
             });
         }
 
-        // Add home directory
         if let Ok(home) = std::env::var("HOME") {
             roots.push(FolderNode {
                 name: "Home".to_string(),
@@ -632,7 +597,6 @@ fn get_root_directories() -> Result<Vec<FolderNode>, String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // Panic hook for crash logging
     std::panic::set_hook(Box::new(|info| {
         let backtrace = std::backtrace::Backtrace::force_capture();
         log::error!("PANIC: {}\n{:?}", info, backtrace);
@@ -663,7 +627,7 @@ pub fn run() {
                 .app_log_dir()
                 .expect("Failed to get app log dir");
 
-            // Setup logging with file + stdout + timestamps
+            // Setup logging
             let log_file = app_log_dir.join("lens.log");
             let _ = std::fs::create_dir_all(&app_log_dir);
             fern::Dispatch::new()
@@ -678,27 +642,17 @@ pub fn run() {
                 })
                 .level(log::LevelFilter::Info)
                 .chain(std::io::stdout())
-                .chain(fern::log_file(&log_file).unwrap_or_else(|e| panic!("Cannot open log file {:?}: {}", log_file, e)))
+                .chain(fern::log_file(&log_file).unwrap_or_else(|e| {
+                    panic!("Cannot open log file {:?}: {}", log_file, e)
+                }))
                 .apply()
                 .ok();
-
-            log::info!("App data dir: {:?}", app_data_dir);
-            log::info!("App cache dir: {:?}", app_cache_dir);
 
             *state.app_data_dir.lock().unwrap() = Some(app_data_dir.clone());
             *state.app_cache_dir.lock().unwrap() = Some(app_cache_dir.clone());
 
-            // Load settings to get configurable values
+            // Load settings
             let settings = AppSettings::load(&app_data_dir);
-
-            // Initialize database
-            let db_path = app_data_dir.join("lens.db");
-            log::info!("Database path: {:?}", db_path);
-            let pool = create_pool(&db_path)
-                .map_err(|e| format!("Failed to create database pool: {}", e))?;
-
-            // Run migrations
-            with_db(&pool, |conn| schema::run_migrations(conn))?;
 
             // Set LRU cache size from settings
             if let Ok(mut cache) = state.thumbnail_memory_cache.lock() {
@@ -706,16 +660,14 @@ pub fn run() {
                 cache.resize(std::num::NonZeroUsize::new(size).unwrap());
             }
 
-            *state.db_pool.lock().unwrap() = Some(pool);
-
-            // Start thumbnail workers using configurable thread count
+            // Start thumbnail workers
             let num_threads = settings.thumbnail_worker_threads.clamp(1, 16);
             start_thumbnail_workers(&app_handle, num_threads);
 
             // Start file watcher
             start_file_watcher(&app_handle);
 
-            log::info!("Lens backend initialized successfully.");
+            log::info!("Lens backend initialized successfully (in-memory mode).");
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -732,19 +684,12 @@ pub fn run() {
             move_folder,
             delete_folder,
             // File operations
-            set_pick_status,
-            set_rating,
-            set_color_label,
+            rename_file,
             delete_files,
             // Thumbnails
             get_thumbnail,
             preload_thumbnails,
             cancel_thumbnail_generation,
-            // Search
-            search,
-            get_smart_collections,
-            save_smart_collection,
-            get_all_keywords,
             // Scanner
             scan_folder,
         ])
@@ -757,7 +702,6 @@ pub fn run() {
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 /// Start the thumbnail generation worker threads.
-/// Pattern adapted from RapidRAW's `start_thumbnail_workers` (`file_management.rs:1435`).
 fn start_thumbnail_workers(app_handle: &AppHandle, num_threads: usize) {
     let state = app_handle.state::<AppState>();
     let manager = state.thumbnail_manager.clone();
@@ -788,12 +732,10 @@ fn thumbnail_worker_loop(
     app_handle: AppHandle,
 ) {
     loop {
-        // Check cancellation
         if cancellation_token.load(Ordering::SeqCst) {
             break;
         }
 
-        // Wait for work — blocking condvar pattern (matches RapidRAW)
         let path = {
             let mut queue = manager.queue.lock().unwrap();
             loop {
@@ -802,12 +744,9 @@ fn thumbnail_worker_loop(
                     if !processing.contains(&path) {
                         break Some(path);
                     }
-                    // Already being processed, continue searching
                     continue;
                 }
-                // Block until notified (no timeout polling)
                 queue = manager.condvar.wait(queue).unwrap();
-                // After wakeup, check cancellation
                 if cancellation_token.load(Ordering::SeqCst) {
                     return;
                 }
@@ -819,21 +758,16 @@ fn thumbnail_worker_loop(
             None => continue,
         };
 
-        // Mark as processing
         {
             let mut processing = manager.processing_now.lock().unwrap();
             processing.insert(path.clone());
         }
 
-        // Generate thumbnail (placeholder for now — Phase 4 will implement)
         match generate_thumbnail_internal(&app_handle, &path) {
             Ok(data) => {
-                // Update progress
                 if let Ok(mut progress) = manager.progress.lock() {
                     progress.0 += 1;
                 }
-
-                // Emit event to frontend
                 let _ = app_handle.emit(
                     "thumbnail-generated",
                     serde_json::json!({
@@ -847,7 +781,6 @@ fn thumbnail_worker_loop(
             }
         }
 
-        // Remove from processing
         {
             let mut processing = manager.processing_now.lock().unwrap();
             processing.remove(&path);
@@ -856,15 +789,13 @@ fn thumbnail_worker_loop(
 }
 
 /// Generate a thumbnail for a single file.
-/// Uses settings for resolution, encodes as WebP, caches to disk.
 fn generate_thumbnail_internal(app_handle: &AppHandle, path: &str) -> Result<Vec<u8>, String> {
     use image::GenericImageView;
 
-    let img = image::open(path)
-        .map_err(|e| format!("Failed to open image {}: {}", path, e))?;
+    let img =
+        image::open(path).map_err(|e| format!("Failed to open image {}: {}", path, e))?;
 
     let (w, h) = img.dimensions();
-    // Use settings resolution (read from AppState which was loaded during setup)
     let state = app_handle.state::<AppState>();
     let max_dim = state
         .app_data_dir
@@ -882,47 +813,25 @@ fn generate_thumbnail_internal(app_handle: &AppHandle, path: &str) -> Result<Vec
     let resized = img.resize_exact(nw, nh, image::imageops::FilterType::Lanczos3);
     let rgba = resized.to_rgba8();
 
-    // Encode as WebP
     let encoder = webp::Encoder::from_rgba(&rgba, nw, nh);
     let webp_data = encoder.encode(80.0);
 
-    // Cache to disk
+    // Cache to disk (hash is deterministic from path + mtime)
     let state = app_handle.state::<AppState>();
     if let Ok(cache_dir) = state.app_cache_dir.lock() {
         if let Some(ref dir) = *cache_dir {
             let thumb_dir = dir.join("thumbnails");
             std::fs::create_dir_all(&thumb_dir).ok();
 
-            // Compute hash
-            let metadata = std::fs::metadata(path).ok();
-            let mtime = metadata
-                .and_then(|m| m.modified().ok())
-                .map(|t| {
-                    t.duration_since(std::time::UNIX_EPOCH)
-                        .unwrap_or_default()
-                        .as_secs()
-                })
-                .unwrap_or(0);
-
-            let hash_input = format!("{}:{}:512", path, mtime);
-            let hash = blake3::hash(hash_input.as_bytes()).to_hex().to_string();
-
+            let hash = compute_thumbnail_hash(path);
             let disk_path = thumb_dir.join(format!("{}.webp", hash));
             std::fs::write(&disk_path, &*webp_data).ok();
-
-            // Update DB with hash
-            if let Ok(pool) = get_pool(&state) {
-                with_db(&pool, |conn| {
-                    FileRepository::update_thumbnail_hash(conn, path, &hash)
-                })
-                .ok();
-            }
-
-            // Update memory cache
-            if let Ok(mut cache) = state.thumbnail_memory_cache.lock() {
-                cache.put(path.to_string(), webp_data.to_vec());
-            }
         }
+    }
+
+    // Update memory cache
+    if let Ok(mut cache) = state.thumbnail_memory_cache.lock() {
+        cache.put(path.to_string(), webp_data.to_vec());
     }
 
     Ok(webp_data.to_vec())
@@ -933,7 +842,6 @@ fn generate_thumbnail_internal(app_handle: &AppHandle, path: &str) -> Result<Vec
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 /// Start the file system watcher that monitors for external changes.
-/// Receives events on a channel and debounces them before emitting to frontend.
 fn start_file_watcher(app_handle: &AppHandle) {
     use std::collections::HashMap;
     use std::time::Instant;
@@ -941,7 +849,6 @@ fn start_file_watcher(app_handle: &AppHandle) {
     let app_handle = app_handle.clone();
     let state = app_handle.state::<AppState>();
 
-    // Create channel for watcher events
     let (tx, rx) = std::sync::mpsc::channel::<WatcherEvent>();
     *state.watcher_events_tx.lock().unwrap() = Some(tx);
 
@@ -961,7 +868,6 @@ fn start_file_watcher(app_handle: &AppHandle) {
                         | WatcherEvent::FolderRemoved(p) => p.to_string_lossy().to_string(),
                     };
 
-                    // Only care about image files for file events
                     if matches!(
                         &event,
                         WatcherEvent::FileCreated(_)
@@ -995,7 +901,6 @@ fn start_file_watcher(app_handle: &AppHandle) {
                     }
                 }
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                    // Flush any pending events that haven't been updated recently
                     if !pending.is_empty() {
                         let now = Instant::now();
                         let elapsed = now.duration_since(last_flush).as_millis() as u64;
