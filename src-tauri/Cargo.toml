@@ -44,7 +44,7 @@ kamadak-exif = "0.6"
 # Hashing & caching
 blake3 = "1.8"
 lru = "0.12"
-base64 = "0.22"
+base64 = "0.23"
 
 # File operations
 trash = "5.2"
