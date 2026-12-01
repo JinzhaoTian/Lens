@@ -1,8 +1,11 @@
 [package]
 name = "lens"
 version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
+description = "High-performance local photo management desktop application built with Tauri v2 and Rust."
+authors = ["Jinzhao Tian <jinzhao.tian.cs@gmail.com>"]
+license = "MIT"
+repository = "https://github.com/JinzhaoTian/Lens"
+homepage = "https://github.com/JinzhaoTian/Lens"
 edition = "2021"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html

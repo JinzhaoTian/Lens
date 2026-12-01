@@ -2,6 +2,22 @@
   "name": "lens",
   "private": true,
   "version": "0.1.0",
+  "description": "High-performance local photo manager built with Tauri v2, Rust, React, and TypeScript.",
+  "license": "MIT",
+  "author": "Jinzhao Tian <jinzhao.tian.cs@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/JinzhaoTian/Lens.git"
+  },
+  "keywords": [
+    "photo-manager",
+    "raw",
+    "image-viewer",
+    "tauri",
+    "rust",
+    "react",
+    "desktop-app"
+  ],
   "type": "module",
   "scripts": {
     "dev": "vite",
