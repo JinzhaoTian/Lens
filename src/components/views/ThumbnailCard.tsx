@@ -24,8 +24,8 @@ export default function ThumbnailCard({
         isSelected
           ? "ring-2 ring-blue-400 scale-[0.97]"
           : isActive
-          ? "ring-1 ring-blue-400/50"
-          : "ring-1 ring-transparent hover:ring-white/20"
+            ? "ring-1 ring-blue-400/50"
+            : "ring-1 ring-transparent hover:ring-white/20"
       }`}
       onClick={onClick}
       onDoubleClick={onDoubleClick}
@@ -50,9 +50,7 @@ export default function ThumbnailCard({
 
       {/* File info overlay */}
       <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 to-transparent p-2">
-        <p className="text-xs text-white truncate font-medium">
-          {entry.filename}
-        </p>
+        <p className="text-xs text-white truncate font-medium">{entry.filename}</p>
       </div>
 
       {/* Pair indicator */}

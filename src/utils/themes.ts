@@ -1,5 +1,4 @@
 /// Theme definitions for Lens.
-/// Pattern adapted from RapidRAW's themes.ts.
 /// Theme variables are applied to document.documentElement at runtime.
 
 export interface ThemeProps {
@@ -52,8 +51,7 @@ export const DEFAULT_THEME_ID = Theme.Dark;
 export function applyTheme(themeId: Theme): void {
   const root = document.documentElement;
   const theme =
-    THEMES.find((t) => t.id === themeId) ??
-    THEMES.find((t) => t.id === DEFAULT_THEME_ID);
+    THEMES.find((t) => t.id === themeId) ?? THEMES.find((t) => t.id === DEFAULT_THEME_ID);
   if (!theme) return;
 
   Object.entries(theme.cssVariables).forEach(([key, value]) => {

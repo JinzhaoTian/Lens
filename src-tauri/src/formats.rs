@@ -1,5 +1,4 @@
 /// File type detection tables and utilities.
-/// Pattern adapted from RapidRAW's `formats.rs`.
 use std::path::Path;
 
 /// RAW image file extensions

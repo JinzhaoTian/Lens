@@ -1,0 +1,6 @@
+dist
+node_modules
+src-tauri
+.github
+package-lock.json
+*.md

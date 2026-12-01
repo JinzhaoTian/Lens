@@ -10,7 +10,7 @@ use crate::models::file_entry::FileEntry;
 
 /// Scan a directory recursively and index all supported image files.
 /// Emits `scan-progress` events as it goes.
-/// Returns the scanned file entries (no database write).
+/// Returns the scanned file entries.
 pub fn scan_directory(
     root_path: &str,
     cancellation_token: &Arc<AtomicBool>,

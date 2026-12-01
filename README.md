@@ -119,10 +119,9 @@ Lens/
         ├── file_watcher/       # Filesystem change watcher
         ├── models/             # FileEntry & FolderNode models
         ├── state/              # In-memory folder catalog state
-        ├── thumbnail/          # Worker pipeline & disk cache
         ├── app_settings.rs     # Persistent user settings
         ├── formats.rs          # Supported RAW & standard image formats
-        └── lib.rs              # Tauri commands & application entry point
+        └── lib.rs              # Tauri commands, thumbnail workers & entry point
 ```
 
 ## Roadmap

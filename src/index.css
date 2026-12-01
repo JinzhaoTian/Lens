@@ -3,8 +3,7 @@
 @source not "../src-tauri";
 
 /* ── Tailwind v4 Design Tokens ── */
-/* Maps CSS custom properties to Tailwind utility classes.
-   Pattern adapted from RapidRAW's styles.css @theme block. */
+/* Maps CSS custom properties to Tailwind utility classes. */
 @theme {
   --color-bg-primary: var(--app-bg-primary);
   --color-bg-secondary: var(--app-bg-secondary);

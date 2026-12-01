@@ -17,8 +17,18 @@ async function buildFolderTrees(rootFolders: string[]): Promise<FolderNode[]> {
   const results = await Promise.all(
     rootFolders.map(async (path) => {
       const name = path.replace(/\\/g, "/").split("/").filter(Boolean).pop() ?? path;
-      const children = await invoke<FolderNode[]>(Invokes.GetFolderTree, { rootPath: path }).catch(() => []);
-      return { name, path, children, imageCount: null, isExpanded: false, isPinned: false, isScanned: true } as FolderNode;
+      const children = await invoke<FolderNode[]>(Invokes.GetFolderTree, { rootPath: path }).catch(
+        () => []
+      );
+      return {
+        name,
+        path,
+        children,
+        imageCount: null,
+        isExpanded: false,
+        isPinned: false,
+        isScanned: true,
+      } as FolderNode;
     })
   );
   return results;
@@ -26,7 +36,6 @@ async function buildFolderTrees(rootFolders: string[]): Promise<FolderNode[]> {
 
 /// Manager component that handles app initialization.
 /// Mounted once at startup — returns null (non-rendering).
-/// Pattern adapted from RapidRAW's ImageLoaderManager.
 export default function InitializationManager() {
   const { setAppSettings, setSupportedFileTypes } = useSettingsStore();
   const { setLayoutReady } = useUIStore();
@@ -77,62 +86,55 @@ export default function InitializationManager() {
   useEffect(() => {
     const unlisteners: Array<() => void> = [];
 
-    listen<{ current: number; total: number; stage: string }>(
-      "scan-progress",
-      (event) => useProcessStore.getState().setScanProgress(event.payload)
+    listen<{ current: number; total: number; stage: string }>("scan-progress", (event) =>
+      useProcessStore.getState().setScanProgress(event.payload)
     ).then((fn) => unlisteners.push(fn));
 
-    listen<{ current: number; total: number }>(
-      "thumbnail-progress",
-      (event) => useProcessStore.getState().setThumbnailProgress(event.payload)
+    listen<{ current: number; total: number }>("thumbnail-progress", (event) =>
+      useProcessStore.getState().setThumbnailProgress(event.payload)
     ).then((fn) => unlisteners.push(fn));
 
-    listen<{ path: string; data: string }>(
-      "thumbnail-generated",
-      (event) => useLibraryStore.getState().setThumbnailCache(event.payload.path, event.payload.data)
+    listen<{ path: string; data: string }>("thumbnail-generated", (event) =>
+      useLibraryStore.getState().setThumbnailCache(event.payload.path, event.payload.data)
     ).then((fn) => unlisteners.push(fn));
 
-    listen<{ paths: string[]; folder?: string }>(
-      "files-changed",
-      async (event) => {
-        const store = useLibraryStore.getState();
-        // Refresh folder tree from user's root folders
-        buildFolderTrees(store.rootFolders)
-          .then((trees) => store.setFolderTrees(trees))
-          .catch(() => {});
-        // Refresh image list if we have a current folder
-        const folder = event.payload.folder || store.currentFolderPath;
-        if (folder) {
-          const images = await invoke(Invokes.OpenFolder, {
-            path: folder,
-            sortBy: "capture_time",
-            sortOrder: "desc",
-          }).catch(() => null);
-          if (images && Array.isArray(images)) {
-            store.setImageList(images as never);
-          }
+    listen<{ paths: string[]; folder?: string }>("files-changed", async (event) => {
+      const store = useLibraryStore.getState();
+      // Refresh folder tree from user's root folders
+      buildFolderTrees(store.rootFolders)
+        .then((trees) => store.setFolderTrees(trees))
+        .catch(() => {});
+      // Refresh image list if we have a current folder
+      const folder = event.payload.folder || store.currentFolderPath;
+      if (folder) {
+        const images = await invoke(Invokes.OpenFolder, {
+          path: folder,
+          sortBy: "capture_time",
+          sortOrder: "desc",
+        }).catch(() => null);
+        if (images && Array.isArray(images)) {
+          store.setImageList(images as never);
         }
       }
-    ).then((fn) => unlisteners.push(fn));
+    }).then((fn) => unlisteners.push(fn));
 
-    listen<{ path: string; count: number }>(
-      "scan-complete",
-      async (event) => {
-        const store = useLibraryStore.getState();
-        if (store.currentFolderPath === event.payload.path) {
-          const images = await invoke(Invokes.OpenFolder, {
-            path: event.payload.path,
-            sortBy: "capture_time",
-            sortOrder: "desc",
-          }).catch(() => null);
-          if (images && Array.isArray(images)) {
-            store.setImageList(images as never);
-          }
+    listen<{ path: string; count: number }>("scan-complete", async (event) => {
+      const store = useLibraryStore.getState();
+      if (store.currentFolderPath === event.payload.path) {
+        const images = await invoke(Invokes.OpenFolder, {
+          path: event.payload.path,
+          sortBy: "capture_time",
+          sortOrder: "desc",
+        }).catch(() => null);
+        if (images && Array.isArray(images)) {
+          store.setImageList(images as never);
         }
       }
-    ).then((fn) => unlisteners.push(fn));
+    }).then((fn) => unlisteners.push(fn));
 
-    return () => { unlisteners.forEach((fn) => fn()); };
+    return () => {
+      unlisteners.forEach((fn) => fn());
+    };
   }, []);
 
   return null;

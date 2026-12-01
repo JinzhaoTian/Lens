@@ -105,9 +105,18 @@ export default function GridView() {
 
   // Preload thumbnails for visible rows
   const handleItemsRendered = useCallback(
-    ({ visibleRowStartIndex, visibleRowStopIndex }: { visibleRowStartIndex: number; visibleRowStopIndex: number }) => {
+    ({
+      visibleRowStartIndex,
+      visibleRowStopIndex,
+    }: {
+      visibleRowStartIndex: number;
+      visibleRowStopIndex: number;
+    }) => {
       const startIdx = visibleRowStartIndex * columnCount;
-      const endIdx = Math.min((visibleRowStopIndex + OVERSCAN) * columnCount, filteredList.length - 1);
+      const endIdx = Math.min(
+        (visibleRowStopIndex + OVERSCAN) * columnCount,
+        filteredList.length - 1
+      );
       preloadThumbnails(startIdx, endIdx);
     },
     [columnCount, filteredList.length, preloadThumbnails]
@@ -150,7 +159,7 @@ export default function GridView() {
       const activeIndex = filteredList.findIndex((f) => f.path === activePath);
       if (activeIndex === -1) return;
 
-      let nextIndex = activeIndex;
+      let nextIndex: number;
 
       switch (e.key) {
         case "ArrowRight":
@@ -187,7 +196,15 @@ export default function GridView() {
   }, [activePath, filteredList, columnCount, selectPath, clearSelection, setActiveView, openImage]);
 
   const Cell = useCallback(
-    ({ columnIndex, rowIndex, style }: { columnIndex: number; rowIndex: number; style: React.CSSProperties }) => {
+    ({
+      columnIndex,
+      rowIndex,
+      style,
+    }: {
+      columnIndex: number;
+      rowIndex: number;
+      style: React.CSSProperties;
+    }) => {
       const index = rowIndex * columnCount + columnIndex;
       if (index >= filteredList.length) return null;
 
@@ -215,9 +232,7 @@ export default function GridView() {
       <div className="flex-1 flex items-center justify-center">
         <div className="text-center">
           <p className="text-4xl mb-3 animate-bounce">🔍</p>
-          <p className="text-lg text-text-secondary">
-            Scanning folder...
-          </p>
+          <p className="text-lg text-text-secondary">Scanning folder...</p>
           <p className="text-sm text-text-secondary mt-2 animate-pulse">
             Indexing photos in this folder
           </p>
@@ -231,12 +246,8 @@ export default function GridView() {
       <div className="flex-1 flex items-center justify-center">
         <div className="text-center">
           <p className="text-4xl mb-3">📷</p>
-          <p className="text-lg text-text-secondary">
-            No photos to display
-          </p>
-          <p className="text-sm text-text-secondary mt-2">
-            Select a folder or adjust your filters
-          </p>
+          <p className="text-lg text-text-secondary">No photos to display</p>
+          <p className="text-sm text-text-secondary mt-2">Select a folder or adjust your filters</p>
         </div>
       </div>
     );

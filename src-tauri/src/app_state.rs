@@ -8,7 +8,6 @@ use lru::LruCache;
 pub use crate::file_watcher::watcher::WatcherEvent;
 
 /// Central application state, accessible via Tauri's state management.
-/// Pattern adapted from RapidRAW's `app_state.rs`.
 #[allow(dead_code)]
 pub struct AppState {
     /// In-memory state for the currently open folder.
@@ -62,7 +61,6 @@ impl AppState {
 }
 
 /// Thumbnail generation manager, shared across worker threads.
-/// Adapted from RapidRAW's ThumbnailManager pattern (`app_state.rs:91-106`).
 pub struct ThumbnailManager {
     /// Queue of paths needing thumbnail generation. LIFO via pop_back.
     pub queue: Mutex<std::collections::VecDeque<String>>,

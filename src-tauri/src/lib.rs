@@ -12,7 +12,6 @@ mod file_watcher;
 mod formats;
 mod models;
 mod state;
-mod thumbnail;
 
 use std::sync::atomic::Ordering;
 use std::sync::Arc;

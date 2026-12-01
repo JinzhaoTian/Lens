@@ -2,7 +2,6 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 /// Application settings stored in `{app_data_dir}/settings.json`.
-/// Pattern adapted from RapidRAW's `app_settings.rs`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {

@@ -38,9 +38,7 @@ export const PROPERTY_GROUPS: Record<string, { label: string; keys: string[] }[]
     { label: "Lens Model", keys: ["lens_model"] },
     { label: "Copyright", keys: ["copyright"] },
   ],
-  gps: [
-    { label: "GPS Coordinates", keys: ["gps_lat", "gps_lng", "gps_alt"] },
-  ],
+  gps: [{ label: "GPS Coordinates", keys: ["gps_lat", "gps_lng", "gps_alt"] }],
 };
 
 export const DEFAULT_COPY_PASTE_SETTINGS: CopyPasteSettings = {

@@ -52,8 +52,15 @@ export default function WelcomeScreen({ onFolderOpened }: WelcomeScreenProps) {
   const handleOpenFolder = async () => {
     try {
       setIsOpening(true);
-      const selectedPath = await open({ directory: true, multiple: false, title: "Select a photo folder" });
-      if (!selectedPath || typeof selectedPath !== "string") { setIsOpening(false); return; }
+      const selectedPath = await open({
+        directory: true,
+        multiple: false,
+        title: "Select a photo folder",
+      });
+      if (!selectedPath || typeof selectedPath !== "string") {
+        setIsOpening(false);
+        return;
+      }
       await openFolderPath(selectedPath);
       onFolderOpened();
     } catch (err) {
@@ -98,9 +105,17 @@ export default function WelcomeScreen({ onFolderOpened }: WelcomeScreenProps) {
             <h1 className="text-4xl font-bold text-text-primary mb-3">Lens</h1>
             <p className="text-base text-text-secondary font-normal mb-10">
               {hasLastSession ? (
-                <>Welcome back!<br />Continue where you left off or start a new session.</>
+                <>
+                  Welcome back!
+                  <br />
+                  Continue where you left off or start a new session.
+                </>
               ) : (
-                <>High-performance local photo manager.<br />Open a folder to get started.</>
+                <>
+                  High-performance local photo manager.
+                  <br />
+                  Open a folder to get started.
+                </>
               )}
             </p>
 

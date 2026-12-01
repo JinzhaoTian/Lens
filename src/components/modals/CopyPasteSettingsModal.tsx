@@ -1,7 +1,13 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X } from "lucide-react";
-import { useUIStore, type CopyPasteSettings, type PasteMode, COPYABLE_PROPERTY_KEYS, PROPERTY_GROUPS } from "../../store/useUIStore";
+import {
+  useUIStore,
+  type CopyPasteSettings,
+  type PasteMode,
+  COPYABLE_PROPERTY_KEYS,
+  PROPERTY_GROUPS,
+} from "../../store/useUIStore";
 
 /* ── Capitalize helper ── */
 
@@ -40,13 +46,12 @@ function PasteModeSwitch({
     }
   }, [mode]);
 
-  useEffect(() => { measure(); }, [measure]);
+  useEffect(() => {
+    measure();
+  }, [measure]);
 
   return (
-    <div
-      ref={containerRef}
-      className="relative flex w-full gap-1 bg-bg-primary p-1 rounded-md"
-    >
+    <div ref={containerRef} className="relative flex w-full gap-1 bg-bg-primary p-1 rounded-md">
       <motion.div
         className="absolute top-1 bottom-1 z-0 bg-accent shadow-sm"
         style={{ borderRadius: 6 }}
@@ -77,13 +82,7 @@ function PasteModeSwitch({
 
 /* ── Toggle switch ── */
 
-function Switch({
-  checked,
-  onChange,
-}: {
-  checked: boolean;
-  onChange: (v: boolean) => void;
-}) {
+function Switch({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <button
       type="button"
@@ -188,9 +187,7 @@ export default function CopyPasteSettingsModal() {
           >
             {/* Header */}
             <header className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-border-color/30">
-              <h2 className="text-sm font-semibold text-text-primary">
-                Copy &amp; Paste Settings
-              </h2>
+              <h2 className="text-sm font-semibold text-text-primary">Copy &amp; Paste Settings</h2>
               <button
                 onClick={closeModal}
                 className="h-7 w-7 rounded-md flex items-center justify-center hover:bg-surface transition-colors"
@@ -212,11 +209,11 @@ export default function CopyPasteSettingsModal() {
                   onChange={(mode) => setLocal((p) => ({ ...p, mode }))}
                 />
                 <p className="text-xs text-text-secondary leading-relaxed">
-                  <span className="font-semibold text-text-primary">Merge:</span>{" "}
-                  Only overwrite properties that are checked below, keeping other destination values intact.
+                  <span className="font-semibold text-text-primary">Merge:</span> Only overwrite
+                  properties that are checked below, keeping other destination values intact.
                   <br />
-                  <span className="font-semibold text-text-primary">Replace:</span>{" "}
-                  Clear all destination properties and apply only the copied set.
+                  <span className="font-semibold text-text-primary">Replace:</span> Clear all
+                  destination properties and apply only the copied set.
                 </p>
               </div>
 
@@ -257,9 +254,7 @@ export default function CopyPasteSettingsModal() {
                               key={group.label}
                               className="flex items-center justify-between mb-1.5 last:mb-0"
                             >
-                              <span className="text-sm text-text-secondary">
-                                {group.label}
-                              </span>
+                              <span className="text-sm text-text-secondary">{group.label}</span>
                               <Switch
                                 checked={isFullyChecked}
                                 onChange={(v) => handleGroupToggle(group.keys, v)}

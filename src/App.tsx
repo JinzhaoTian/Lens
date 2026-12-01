@@ -83,7 +83,15 @@ function App() {
         newRoots.map(async (p) => {
           const name = p.replace(/\\/g, "/").split("/").filter(Boolean).pop() ?? p;
           const children = await invoke(Invokes.GetFolderTree, { rootPath: p }).catch(() => []);
-          return { name, path: p, children, imageCount: null, isExpanded: false, isPinned: false, isScanned: true };
+          return {
+            name,
+            path: p,
+            children,
+            imageCount: null,
+            isExpanded: false,
+            isPinned: false,
+            isScanned: true,
+          };
         })
       );
       setFolderTrees(trees as never);
@@ -231,7 +239,7 @@ function App() {
                 </div>
               </div>
 
-              {/* Bottom bar — independent card, matches RapidRAW layout */}
+              {/* Bottom bar */}
               <BottomBar />
             </div>
           </div>

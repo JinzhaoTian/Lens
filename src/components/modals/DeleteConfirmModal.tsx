@@ -62,10 +62,7 @@ export default function DeleteConfirmModal() {
           <h3 className="text-sm font-semibold text-red-400">
             {result ? "Delete Result" : "Confirm Delete"}
           </h3>
-          <button
-            className="text-text-secondary hover:text-white text-sm"
-            onClick={handleClose}
-          >
+          <button className="text-text-secondary hover:text-white text-sm" onClick={handleClose}>
             ✕
           </button>
         </div>
@@ -77,9 +74,7 @@ export default function DeleteConfirmModal() {
               <p className="text-sm">
                 <span className="text-green-400">✓ {result.success} deleted</span>
                 {result.failed.length > 0 && (
-                  <span className="text-red-400">
-                    {" "}✗ {result.failed.length} failed
-                  </span>
+                  <span className="text-red-400"> ✗ {result.failed.length} failed</span>
                 )}
               </p>
               {result.failed.length > 0 && (

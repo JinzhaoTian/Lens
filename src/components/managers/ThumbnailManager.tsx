@@ -12,12 +12,10 @@ export default function ThumbnailManager() {
 
   // Keep refs in sync with store (no re-render triggered by this component)
   useEffect(() => {
-    const unsub = useLibraryStore.subscribe(
-      (state) => {
-        imageListRef.current = state.imageList;
-        cacheRef.current = state.thumbnailCache;
-      }
-    );
+    const unsub = useLibraryStore.subscribe((state) => {
+      imageListRef.current = state.imageList;
+      cacheRef.current = state.thumbnailCache;
+    });
     return unsub;
   }, []);
 
@@ -56,10 +54,8 @@ export default function ThumbnailManager() {
 /// Returns a stable callback that delegates to ThumbnailManager's global preload.
 export function useThumbnailPreload() {
   return useCallback((startIdx: number, endIdx: number) => {
-    const fn = (window as unknown as Record<string, unknown>)
-      .__lens_preload_thumbnails as
-      | ((a: number, b: number) => void)
-      | undefined;
+    const fn = (window as unknown as Record<string, unknown>).__lens_preload_thumbnails as
+      ((a: number, b: number) => void) | undefined;
     fn?.(startIdx, endIdx);
   }, []);
 }

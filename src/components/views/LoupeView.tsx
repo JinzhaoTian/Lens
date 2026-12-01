@@ -93,9 +93,7 @@ export default function LoupeView() {
       <div className="flex-1 flex items-center justify-center overflow-hidden relative">
         {isPreloading && (
           <div className="absolute inset-0 flex items-center justify-center bg-bg-primary z-10">
-            <span className="text-sm text-text-secondary animate-pulse">
-              Loading...
-            </span>
+            <span className="text-sm text-text-secondary animate-pulse">Loading...</span>
           </div>
         )}
 

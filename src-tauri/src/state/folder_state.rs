@@ -1,7 +1,7 @@
 use crate::models::file_entry::FileEntry;
 
 /// In-memory state for the currently open folder.
-/// Replaces the SQLite-backed file catalog for browse/delete/rename operations.
+/// Holds scanned file entries for browse, delete, and rename operations.
 pub struct FolderState {
     /// The absolute path of the currently open folder.
     pub folder_path: Option<String>,

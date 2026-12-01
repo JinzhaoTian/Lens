@@ -1,14 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { motion, AnimatePresence } from "framer-motion";
-import {
-  ArrowLeft,
-  Settings,
-  Cpu,
-  SlidersHorizontal,
-  Sun,
-  Moon,
-} from "lucide-react";
+import { ArrowLeft, Settings, Cpu, SlidersHorizontal, Sun, Moon } from "lucide-react";
 import { useUIStore } from "../../store/useUIStore";
 import { useSettingsStore, type AppSettings } from "../../store/useSettingsStore";
 import { Invokes } from "../../utils/invokes";
@@ -151,18 +144,10 @@ function SliderField({
 
 /* ── Section wrapper ── */
 
-function SettingsSection({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
+function SettingsSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="p-5 bg-surface rounded-xl shadow-sm space-y-5 border border-border-color/30">
-      <h3 className="text-sm font-semibold text-text-primary uppercase tracking-wider">
-        {title}
-      </h3>
+      <h3 className="text-sm font-semibold text-text-primary uppercase tracking-wider">{title}</h3>
       <div className="space-y-4">{children}</div>
     </section>
   );
@@ -176,8 +161,7 @@ export default function SettingsPanel() {
   const appSettings = useSettingsStore((s) => s.appSettings);
   const updateSettings = useSettingsStore((s) => s.updateSettings);
 
-  const [activeCategory, setActiveCategory] =
-    useState<SettingsCategory>("general");
+  const [activeCategory, setActiveCategory] = useState<SettingsCategory>("general");
   const panelRef = useRef<HTMLDivElement>(null);
 
   // Close on Escape
@@ -201,9 +185,7 @@ export default function SettingsPanel() {
 
       // Side effects
       if (key === "theme") {
-        applyTheme(
-          value === "light" ? Theme.Light : Theme.Dark
-        );
+        applyTheme(value === "light" ? Theme.Light : Theme.Dark);
       }
     },
     [updateSettings]
@@ -373,9 +355,7 @@ export default function SettingsPanel() {
                 <ArrowLeft size={16} className="text-text-secondary" />
               </button>
               <Settings size={18} className="text-text-secondary" />
-              <h2 className="text-base font-semibold text-text-primary">
-                Settings
-              </h2>
+              <h2 className="text-base font-semibold text-text-primary">Settings</h2>
             </header>
 
             {/* Category tabs */}
@@ -415,18 +395,14 @@ export default function SettingsPanel() {
                   exit={{ opacity: 0, x: -20 }}
                   transition={{ duration: 0.12 }}
                 >
-                  {activeCategory === "general"
-                    ? renderGeneralTab()
-                    : renderProcessingTab()}
+                  {activeCategory === "general" ? renderGeneralTab() : renderProcessingTab()}
                 </motion.div>
               </AnimatePresence>
             </div>
 
             {/* Footer */}
             <footer className="shrink-0 px-5 py-3 border-t border-border-color/30">
-              <p className="text-xs text-text-secondary">
-                Changes are saved automatically
-              </p>
+              <p className="text-xs text-text-secondary">Changes are saved automatically</p>
             </footer>
           </motion.div>
         </motion.div>

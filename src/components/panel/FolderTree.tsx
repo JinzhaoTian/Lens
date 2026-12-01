@@ -72,7 +72,10 @@ interface TreeNodeProps {
   isInstantTransition?: boolean;
 }
 
-interface VisibleProps { index: number; total: number }
+interface VisibleProps {
+  index: number;
+  total: number;
+}
 
 const itemVariants = {
   hidden: { opacity: 0, x: -15 },
@@ -157,7 +160,10 @@ function TreeNode({
         {/* Name */}
         <span
           className="truncate select-none flex-1 text-sm text-text-primary"
-          onDoubleClick={(e) => { e.stopPropagation(); if (hasChildren) handleIconClick(e as any); }}
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+            if (hasChildren) handleIconClick(e);
+          }}
         >
           {node.name}
         </span>

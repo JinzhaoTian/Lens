@@ -1,9 +1,9 @@
-import { useCallback, useState, useEffect } from 'react';
-import { platform } from '@tauri-apps/plugin-os';
-import { getCurrentWindow } from '@tauri-apps/api/window';
-import { Minus, Square, X } from 'lucide-react';
+import { useCallback, useState, useEffect } from "react";
+import { platform } from "@tauri-apps/plugin-os";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { Minus, Square, X } from "lucide-react";
 
-const RestoreDownIcon = ({ size = 14, className = '' }) => (
+const RestoreDownIcon = ({ size = 14, className = "" }) => (
   <svg
     width={size}
     height={size}
@@ -21,7 +21,7 @@ const RestoreDownIcon = ({ size = 14, className = '' }) => (
 );
 
 export default function TitleBar() {
-  const [osPlatform, setOsPlatform] = useState('');
+  const [osPlatform, setOsPlatform] = useState("");
   const [isMaximized, setIsMaximized] = useState(false);
 
   const appWindow = getCurrentWindow();
@@ -32,7 +32,7 @@ export default function TitleBar() {
         const p = platform();
         setOsPlatform(p);
       } catch {
-        setOsPlatform('windows');
+        setOsPlatform("windows");
       }
     };
     getPlatform();
@@ -52,10 +52,14 @@ export default function TitleBar() {
 
     let unlisten: () => void;
     appWindow
-      .onResized(() => { updateMaximizedState(); })
+      .onResized(() => {
+        updateMaximizedState();
+      })
       .then((u) => (unlisten = u));
 
-    return () => { if (unlisten) unlisten(); };
+    return () => {
+      if (unlisten) unlisten();
+    };
   }, [appWindow]);
 
   const handleMinimize = () => appWindow.minimize();
@@ -63,7 +67,7 @@ export default function TitleBar() {
 
   const handleMaximize = useCallback(async () => {
     try {
-      if (osPlatform === 'macos') {
+      if (osPlatform === "macos") {
         const isFullscreen = await appWindow.isFullscreen();
         appWindow.setFullscreen(!isFullscreen);
       } else {
@@ -74,9 +78,9 @@ export default function TitleBar() {
     }
   }, [osPlatform, appWindow]);
 
-  const isMac = osPlatform === 'macos';
-  const isLinux = osPlatform === 'linux';
-  const isWindows = osPlatform === 'windows';
+  const isMac = osPlatform === "macos";
+  const isLinux = osPlatform === "linux";
+  const isWindows = osPlatform === "windows";
 
   if (!osPlatform) {
     return (
@@ -112,7 +116,7 @@ export default function TitleBar() {
               />
             </div>
           )}
-          <div data-tauri-drag-region className={`flex items-center h-full ${isMac ? '' : 'px-4'}`}>
+          <div data-tauri-drag-region className={`flex items-center h-full ${isMac ? "" : "px-4"}`}>
             <p className="text-sm font-semibold text-text-secondary pointer-events-none">Lens</p>
           </div>
         </div>
@@ -154,13 +158,21 @@ export default function TitleBar() {
 
       {isWindows && (
         <div className="absolute top-0 right-0 flex h-12 z-20">
-          <button aria-label="Minimize window" className="relative w-12 group outline-none" onClick={handleMinimize}>
+          <button
+            aria-label="Minimize window"
+            className="relative w-12 group outline-none"
+            onClick={handleMinimize}
+          >
             <div className="absolute bottom-0 left-0 w-12 h-10 flex justify-center items-center group-hover:bg-white/10 group-active:bg-white/20 transition-colors duration-150">
               <Minus size={16} className="text-text-secondary" />
             </div>
           </button>
 
-          <button aria-label="Maximize window" className="relative w-12 group outline-none" onClick={handleMaximize}>
+          <button
+            aria-label="Maximize window"
+            className="relative w-12 group outline-none"
+            onClick={handleMaximize}
+          >
             <div className="absolute bottom-0 left-0 w-12 h-10 flex justify-center items-center group-hover:bg-white/10 group-active:bg-white/20 transition-colors duration-150">
               {isMaximized ? (
                 <RestoreDownIcon size={12} className="text-text-secondary" />
@@ -170,9 +182,16 @@ export default function TitleBar() {
             </div>
           </button>
 
-          <button aria-label="Close window" className="relative w-14 group outline-none" onClick={handleClose}>
+          <button
+            aria-label="Close window"
+            className="relative w-14 group outline-none"
+            onClick={handleClose}
+          >
             <div className="absolute bottom-0 left-0 w-12 h-10 flex justify-center items-center group-hover:bg-red-500 group-active:bg-red-600 transition-colors duration-150 rounded-r-lg">
-              <X size={16} className="text-text-secondary group-hover:text-white transition-colors duration-150" />
+              <X
+                size={16}
+                className="text-text-secondary group-hover:text-white transition-colors duration-150"
+              />
             </div>
           </button>
         </div>

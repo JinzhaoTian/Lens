@@ -119,7 +119,11 @@ export default function BottomBar() {
         </button>
         <button
           disabled={isNoneSelected}
-          title={isNoneSelected ? "Select photos to export" : `Export ${numSelected} photo${numSelected > 1 ? "s" : ""}`}
+          title={
+            isNoneSelected
+              ? "Select photos to export"
+              : `Export ${numSelected} photo${numSelected > 1 ? "s" : ""}`
+          }
           className="w-8 h-8 flex items-center justify-center rounded-md text-text-secondary hover:bg-surface hover:text-text-primary transition-colors disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-not-allowed"
         >
           <FileInput size={18} />
